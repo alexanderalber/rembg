@@ -26,7 +26,7 @@ mkdirSync(outDir, { recursive: true });
 const chrome = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const port = 9334;
 const profile = mkdtempSync(join(tmpdir(), "rembg-ui-"));
-const url = "http://localhost:8010/rembg/" + (theme ? `?theme=${theme}` : "");
+const url = opt("base", "http://localhost:8010/rembg/") + (theme ? `?theme=${theme}` : "");
 const proc = spawn(chrome, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
   "--no-first-run", "--enable-unsafe-webgpu", `--window-size=${width},1000`, url], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
