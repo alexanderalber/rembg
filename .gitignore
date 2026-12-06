@@ -1,0 +1,4 @@
+venv/
+work/
+dataset/
+__pycache__/

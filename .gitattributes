@@ -1,0 +1,4 @@
+*.bin binary
+*.onnx binary
+*.wasm binary
+*.pth binary

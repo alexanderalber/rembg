@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-theme-live data-section="miscellaneous" data-lang-default="en">
+<head>
+  <meta charset="utf-8">
+  <script>(function(){var d='dark',P={light:'light',dark:'dark',grey:'dark'},k=function(v){return typeof P[v]=='string'},e=document.documentElement,t=new URLSearchParams(location.search).get('theme');if(k(t)){try{localStorage.setItem('theme',t)}catch(x){}}else{try{t=localStorage.getItem('theme')}catch(x){}}if(!k(t))t=d;e.dataset.skin=t;e.dataset.theme=P[t];e.dataset.themeDefault=d;e.style.colorScheme=P[t];})();</script>
+  <script>document.documentElement.lang=(new URLSearchParams(location.search).get('lang')||localStorage.getItem('lang')||'en');</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Background Remover - AI, Offline in Your Browser</title>
+  <meta name="description" content="Remove the background of a photo with an AI model that runs in your browser. Any background, no upload. Full-resolution PNG with transparency.">
+  <link rel="canonical" href="https://alber.me/rembg/">
+  <meta property="og:title" content="Background Remover">
+  <meta property="og:description" content="Remove the background of a photo with an AI model that runs in your browser. Any background, no upload. Full-resolution PNG with transparency.">
+  <meta property="og:url" content="https://alber.me/rembg/">
+  <meta property="og:type" content="website">
+  <!-- The page shell (Pico, custom.css, site-nav, React, htm, icons) is served by the
+       alber.me site repo on the same origin, so this page looks and behaves like every
+       tool there. Only the model, its runtime and the page logic live in this repo. -->
+  <link rel="stylesheet" href="/assets/css/pico.min.css">
+  <link rel="stylesheet" href="/assets/css/custom.css">
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <script src="/assets/js/react.production.min.js"></script>
+  <script src="/assets/js/react-dom.production.min.js"></script>
+  <script src="/assets/js/htm.js"></script>
+  <script src="/assets/js/icons.js"></script>
+  <script src="/assets/js/handoff.js"></script>
+  <script src="guided.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Background Remover",
+    "description": "Remove the background of a photo with an AI model that runs in your browser. Any background, no upload. Full-resolution PNG with transparency.",
+    "url": "https://alber.me/rembg/",
+    "applicationCategory": "MultimediaApplication",
+    "inLanguage": "en",
+    "author": { "@type": "Person", "@id": "https://alber.me/alexander/#person", "name": "Alexander Alber", "url": "https://alber.me/alexander/" },
+    "isAccessibleForFree": true,
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript; WebGPU recommended"
+  }
+  </script>
+  <style>
+    p.rb-sub { font-size: .84rem; color: var(--tool-note); margin: 0 0 16px; max-width: 76ch; }
+
+    .rb-card { background: var(--tool-surface); border: 1px solid var(--tool-hairline); border-radius: 12px; padding: 14px 16px; }
+    .rb-stagehead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .rb-right { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+    .rb-label { font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; color: var(--tool-note); }
+    .rb-seg { display: inline-flex; }
+
+    /* Two neutral greys so the checkerboard reads the same in every skin. */
+    .rb-view { display: block; width: auto; height: auto; max-width: 100%; max-height: 75vh; margin: 0 auto; border-radius: 8px;
+      background-color: #666666;
+      background-image: conic-gradient(#666666 25%, #b3b3b3 0 50%, #666666 0 75%, #b3b3b3 0);
+      background-size: 24px 24px;
+      background-repeat: repeat; /* Pico sets no-repeat on * */ }
+    /* Backdrops are what the cutout will sit on later, not part of the site palette. */
+    .rb-view.bd-white { background-image: none; background-color: #ffffff; }
+    .rb-view.bd-gray  { background-image: none; background-color: #808080; }
+    .rb-view.bd-black { background-image: none; background-color: #000000; }
+    .rb-view.original { background-image: none; background-color: transparent; }
+
+    .rb-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+      min-height: 320px; padding: 28px 22px; text-align: center; cursor: pointer;
+      border: 2px dashed var(--tool-border); border-radius: 12px; background: var(--tool-subtle);
+      color: var(--tool-label); font-size: .86rem; line-height: 1.6; }
+    .rb-drop:hover, .rb-drop.over { border-color: var(--tool-sig-info); color: var(--tool-text); }
+    .rb-drop .rb-hint { font-size: .72rem; color: var(--tool-faint); }
+    .rb-dropwrap.over .rb-view { outline: 2px dashed var(--tool-sig-info); outline-offset: 2px; }
+
+    .rb-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+    .rb-status { font-size: .72rem; color: var(--tool-note); }
+    .rb-note { font-size: .68rem; color: var(--tool-faint); line-height: 1.6; margin: 14px 0 0; max-width: 76ch; }
+    .rb-warn { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: var(--tool-warn-bg);
+      border: 1px solid var(--tool-warn-border); color: var(--tool-warn-text); font-size: .72rem; line-height: 1.5; }
+    .rb-prog { height: 5px; border-radius: 3px; background: var(--tool-hairline); overflow: hidden; margin: 10px 0 4px; }
+    .rb-prog span { display: block; height: 100%; background: var(--tool-sig-info); transition: width .15s linear; }
+    .rb-edge { margin-top: 14px; padding-top: 11px; border-top: 1px solid var(--tool-hairline); }
+    .rb-switch { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--tool-text); margin: 0; }
+    .rb-switch input { margin: 0; }
+    .rb-expl { font-size: .7rem; color: var(--tool-faint); line-height: 1.5; margin: 5px 0 0; max-width: 76ch; }
+    .rb-busy { position: relative; }
+    .rb-busy::after { content: ""; position: absolute; inset: 0; border-radius: 8px; background: rgba(0,0,0,.25); }
+  </style>
+</head>
+<body>
+  <header class="container">
+    <nav>
+      <ul class="site-crumbs">
+        <li><a href="/"><span class="site-logo" role="img" aria-label="alber.me"></span></a></li>
+        <li><a href="/miscellaneous/" id="nav-misc">Miscellaneous</a></li>
+        <li><a href="/miscellaneous/#images" id="nav-cat">Images</a></li>
+      </ul>
+      <ul>
+        <li class="theme-switcher">
+          <button class="lang-seg theme-seg" data-theme-set="light" aria-label="Light theme" title="Light"></button><button class="lang-seg theme-seg" data-theme-set="grey" aria-label="Grey theme" title="Grey"></button><button class="lang-seg theme-seg" data-theme-set="dark" aria-label="Dark theme" title="Dark"></button>
+        </li>
+      </ul>
+    </nav>
+  </header>
+
+  <script src="/assets/js/site-nav.js"></script>
+
+  <main>
+    <div id="root" style="padding-top:var(--pico-spacing)">
+      <div class="container">
+        <h1 style="font-size:1.5rem;color:var(--tool-emph);margin-bottom:8px">Background Remover</h1>
+        <p style="color:var(--tool-label);max-width:70ch">Removes the background of a photo and gives you a transparent PNG at full resolution. An AI model decides what the subject is, so the background can be anything. The model runs in this browser tab. Your images are not uploaded.</p>
+        <ul style="color:var(--tool-label);max-width:70ch;font-size:0.95rem">
+          <li>Open a photo by dropping, pasting or browsing.</li>
+          <li>The model (BEN3, about 60 MB) downloads once, on the first image, and the browser keeps it for later visits.</li>
+          <li>Hair, fur and soft edges get partial transparency.</li>
+          <li>Runs on the graphics card through WebGPU. Without WebGPU it falls back to the processor, which takes a minute or more per photo.</li>
+        </ul>
+      </div>
+    </div>
+  </main>
+
+  <script id="app">
+    const html = htm.bind(React.createElement);
+    const { useState, useRef, useEffect, useCallback } = React;
+
+    /* The model works on a 1024 x 1024 square. The page squashes the photo to that
+       square, the worker returns an alpha map of the same size, and the page scales
+       it back to the photo's own size and puts it into the photo's alpha channel. */
+    const SIZE = 1024;
+
+    let worker = null;
+    let nextId = 1;
+    const pending = new Map();
+    let listener = null;
+
+    function getWorker() {
+      if (worker) return worker;
+      worker = new Worker('worker.js', { type: 'module' });
+      worker.onmessage = (ev) => {
+        const m = ev.data;
+        if (m.type === 'alpha' || (m.type === 'error' && m.id && pending.has(m.id))) {
+          const p = pending.get(m.id);
+          pending.delete(m.id);
+          if (m.type === 'alpha') p.resolve(m); else p.reject(new Error(m.message));
+        } else if (listener) {
+          listener(m);
+        }
+      };
+      worker.onerror = (e) => { if (listener) listener({ type: 'error', message: e.message || 'The worker failed to start.' }); };
+      worker.postMessage({ type: 'init' });
+      return worker;
+    }
+
+    function infer(image) {
+      const id = nextId++;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        getWorker().postMessage({ type: 'run', id, image }, [image.buffer]);
+      });
+    }
+
+    function makeCanvas(w, h) {
+      if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      return c;
+    }
+
+    // Planar RGB in 0..1 at SIZE x SIZE, plus the same pixels as RGBA bytes (the
+    // guide for the optional edge filter). The browser's high-quality resampling
+    // stands in for the Lanczos resize of the reference implementation.
+    function modelInput(bitmap) {
+      const c = makeCanvas(SIZE, SIZE);
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(bitmap, 0, 0, SIZE, SIZE);
+      const px = g.getImageData(0, 0, SIZE, SIZE).data;
+      const n = SIZE * SIZE;
+      const out = new Float32Array(3 * n);
+      for (let i = 0; i < n; i++) {
+        out[i] = px[4 * i] / 255;
+        out[n + i] = px[4 * i + 1] / 255;
+        out[2 * n + i] = px[4 * i + 2] / 255;
+      }
+      return { input: out, guide: px };
+    }
+
+    // Alpha at SIZE x SIZE, scaled bilinearly to the photo's size (as the reference
+    // does), or with the guided filter (guided.js) when the switch is on, written
+    // into the alpha channel of the original pixels.
+    function cutout(bitmap, alpha, guide, guided) {
+      const w = bitmap.width, h = bitmap.height;
+      const out = document.createElement('canvas');
+      out.width = w; out.height = h;
+      const og = out.getContext('2d', { willReadFrequently: true });
+      og.drawImage(bitmap, 0, 0);
+      const img = og.getImageData(0, 0, w, h);
+      const d = img.data;
+      const mask = RembgGuided.upscaleAlpha(d, w, h, alpha, guide, SIZE, SIZE, guided);
+      for (let i = 0, j = 3; i < mask.length; i++, j += 4) d[j] = mask[i];
+      og.putImageData(img, 0, 0);
+      return out;
+    }
+
+    const GUIDED_KEY = 'rembg.guided';
+    function readGuided() { try { return localStorage.getItem(GUIDED_KEY) === '1'; } catch (e) { return false; } }
+
+    function App() {
+      const [phase, setPhase] = useState('idle');      // idle | working | done
+      const [progress, setProgress] = useState(null);  // { text, frac }
+      const [backend, setBackend] = useState(null);
+      const [error, setError] = useState(null);
+      const [image, setImage] = useState(null);        // { name, url, w, h }
+      const [result, setResult] = useState(null);      // { url, blob, name, ms }
+      const [view, setView] = useState('result');
+      const [backdrop, setBackdrop] = useState('checker');
+      const [over, setOver] = useState(false);
+      const [copied, setCopied] = useState(null);
+      const [guided, setGuided] = useState(readGuided);
+      const fileRef = useRef(null);
+      // Model output of the current photo, kept so the edge switch can redo the
+      // cutout without running the model again.
+      const lastRun = useRef(null);       // { bitmap, alpha, guide, name, ms }
+      const busy = phase === 'working';
+
+      useEffect(() => {
+        listener = (m) => {
+          if (m.type === 'progress') {
+            if (m.stage === 'download') {
+              const mb = (x) => (x / 1e6).toFixed(0);
+              setProgress({ text: m.total ? `Downloading the model: ${mb(m.done)} of ${mb(m.total)} MB` : `Downloading the model: ${mb(m.done)} MB`,
+                            frac: m.total ? m.done / m.total : null });
+            } else if (m.stage === 'unpack') {
+              setProgress({ text: 'Unpacking the model', frac: m.done });
+            } else {
+              setProgress({ text: 'Starting the model', frac: null });
+            }
+          } else if (m.type === 'ready') {
+            setBackend(m.backend);
+            setProgress(null);
+          } else if (m.type === 'error') {
+            setError(m.message);
+            setPhase(image ? 'done' : 'idle');
+          }
+        };
+        return () => { listener = null; };
+      }, [image]);
+
+      const loadFile = useCallback(async (file) => {
+        if (!file || busy) return;
+        if (!file.type || !file.type.startsWith('image/')) { setError('That file is not an image.'); return; }
+        setError(null);
+        setCopied(null);
+        let bitmap;
+        try {
+          bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+        } catch (e) {
+          setError('This browser cannot read that image.');
+          return;
+        }
+        if (image) URL.revokeObjectURL(image.url);
+        if (result) URL.revokeObjectURL(result.url);
+        if (lastRun.current) { lastRun.current.bitmap.close(); lastRun.current = null; }
+        const name = (file.name || 'image').replace(/\.[^.]+$/, '');
+        setImage({ name, url: URL.createObjectURL(file), w: bitmap.width, h: bitmap.height });
+        setResult(null);
+        setView('result');
+        setPhase('working');
+        try {
+          const { input, guide } = modelInput(bitmap);
+          const res = await infer(input);
+          lastRun.current = { bitmap, alpha: res.alpha, guide, name, ms: res.ms };
+          await compose(lastRun.current, guided);
+          setPhase('done');
+        } catch (e) {
+          setError('Background removal failed: ' + e.message);
+          setPhase('done');
+          bitmap.close();
+          lastRun.current = null;
+        } finally {
+          setProgress(null);
+        }
+      }, [busy, image, result, guided]);
+
+      async function compose(run, useGuided) {
+        setProgress({ text: useGuided ? 'Refining the edges and putting the cutout together' : 'Putting the cutout together', frac: null });
+        await new Promise((r) => setTimeout(r, 30)); // let the status paint before the synchronous work
+        const canvas = cutout(run.bitmap, run.alpha, run.guide, useGuided);
+        const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+        setResult((old) => { if (old) URL.revokeObjectURL(old.url); return { url: URL.createObjectURL(blob), blob, name: run.name + '-cutout.png', ms: run.ms }; });
+        setProgress(null);
+      }
+
+      const toggleGuided = async () => {
+        const next = !guided;
+        setGuided(next);
+        try { localStorage.setItem(GUIDED_KEY, next ? '1' : '0'); } catch (e) { /* private mode */ }
+        if (lastRun.current && !busy) {
+          setPhase('working');
+          try { await compose(lastRun.current, next); } catch (e) { setError('Edge refinement failed: ' + e.message); }
+          setPhase('done');
+        }
+      };
+
+      useEffect(() => {
+        const onPaste = (e) => {
+          const item = [...((e.clipboardData && e.clipboardData.items) || [])].find((i) => i.type.startsWith('image/'));
+          if (item) loadFile(item.getAsFile());
+        };
+        window.addEventListener('paste', onPaste);
+        return () => window.removeEventListener('paste', onPaste);
+      }, [loadFile]);
+
+      const dropProps = {
+        onDragOver: (e) => { e.preventDefault(); setOver(true); },
+        onDragLeave: () => setOver(false),
+        onDrop: (e) => { e.preventDefault(); setOver(false); loadFile(e.dataTransfer.files[0]); },
+      };
+
+      const download = () => {
+        if (!result) return;
+        const a = document.createElement('a');
+        a.href = result.url;
+        a.download = result.name;
+        a.click();
+      };
+      const canCopy = typeof ClipboardItem !== 'undefined' && navigator.clipboard && navigator.clipboard.write;
+      const copyPng = async () => {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': result.blob })]);
+          setCopied('Copied');
+        } catch (e) {
+          setCopied('Copy failed');
+        }
+        setTimeout(() => setCopied(null), 2000);
+      };
+
+      // Same handoff as the other image tools: store the PNG, then open Pixel to
+      // Vector, which picks it up on load (same origin, so the IndexedDB is shared).
+      const openInVectorizer = (e) => {
+        e.preventDefault();
+        const dest = e.currentTarget.href;
+        if (!result || !window.AlberHandoff) { location.href = dest; return; }
+        window.AlberHandoff.put('image', result.blob, result.name).then(
+          () => { location.href = dest; },
+          () => { location.href = dest; }
+        );
+      };
+
+      const backdrops = [['checker', 'Checker'], ['white', 'White'], ['gray', 'Gray'], ['black', 'Black']];
+      const shown = view === 'original' || !result ? image && image.url : result.url;
+      const viewClass = 'rb-view ' + (view === 'original' || !result ? 'original' : (backdrop === 'checker' ? '' : 'bd-' + backdrop));
+
+      return html`
+        <div className="container">
+          <h1 style=${{ fontSize: '1.5rem', color: 'var(--tool-emph)', margin: '0 0 6px' }}>Background Remover</h1>
+          <p className="rb-sub">Removes the background of a photo with an AI model and gives you a transparent PNG at full resolution. The model runs in this browser tab. Your images are not uploaded.</p>
+
+          <div className="rb-card">
+            ${image ? html`
+              <div className="rb-stagehead">
+                <div className="rb-seg">
+                  <button type="button" className=${'lang-seg' + (view === 'result' ? ' active' : '')} onClick=${() => setView('result')} disabled=${!result}>Result</button><button type="button" className=${'lang-seg' + (view === 'original' ? ' active' : '')} onClick=${() => setView('original')}>Original</button>
+                </div>
+                <div className="rb-right">
+                  <span className="rb-label">Backdrop</span>
+                  <div className="rb-seg">
+                    ${backdrops.map(([k, label]) => html`<button key=${k} type="button" className=${'lang-seg' + (backdrop === k ? ' active' : '')} disabled=${view !== 'result' || !result} onClick=${() => setBackdrop(k)}>${label}</button>`)}
+                  </div>
+                </div>
+              </div>
+              <div className=${'rb-dropwrap' + (over ? ' over' : '') + (busy ? ' rb-busy' : '')} ...${dropProps}>
+                <img className=${viewClass} src=${shown} alt=${view === 'original' || !result ? 'Original photo' : 'Photo with the background removed'} />
+              </div>
+            ` : html`
+              <div className=${'rb-drop' + (over ? ' over' : '')} ...${dropProps}
+                onClick=${() => fileRef.current && fileRef.current.click()}
+                role="button" tabIndex="0"
+                onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileRef.current && fileRef.current.click(); } }}>
+                <span>Drop a photo here, paste one with Ctrl+V, or click to browse.</span>
+                <span className="rb-hint">The model downloads once (about 60 MB) when you open the first photo.</span>
+              </div>
+            `}
+
+            <input ref=${fileRef} type="file" accept="image/*" style=${{ display: 'none' }}
+              onChange=${(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) loadFile(f); }} />
+
+            ${progress ? html`
+              <div>
+                <div className="rb-prog"><span style=${{ width: (progress.frac == null ? 100 : Math.round(progress.frac * 100)) + '%', opacity: progress.frac == null ? 0.4 : 1 }}></span></div>
+                <div className="rb-status">${progress.text}</div>
+              </div>
+            ` : busy ? html`<div className="rb-status" style=${{ marginTop: 10 }}>Removing the background${backend === 'wasm' ? ' (on the processor, this takes a minute or more)' : ''}</div>` : null}
+
+            ${image ? html`
+              <div className="rb-actions">
+                <button className="tool-btn" type="button" disabled=${busy} onClick=${() => fileRef.current && fileRef.current.click()}>
+                  ${ToolIcons.el('upload')}Open another photo</button>
+                <button className="tool-btn tool-btn-primary" type="button" disabled=${!result || busy} onClick=${download}>
+                  ${ToolIcons.el('download')}Download PNG</button>
+                ${canCopy ? html`
+                  <button className="tool-btn" type="button" disabled=${!result || busy} onClick=${copyPng}>
+                    ${ToolIcons.el('copy')}${copied ? copied : 'Copy to clipboard'}</button>
+                ` : null}
+                ${result && !busy ? html`
+                  <a className="tool-btn" href="/miscellaneous/tools/pixel2vector.html?from=bgremove" onClick=${openInVectorizer}>Open in Pixel to Vector</a>
+                ` : null}
+                ${result && !busy ? html`<span className="rb-status">${image.w} x ${image.h} px, model time ${(result.ms / 1000).toFixed(1)} s${backend ? ' on ' + (backend === 'webgpu' ? 'the graphics card (WebGPU)' : 'the processor (WASM)') : ''}</span>` : null}
+              </div>
+            ` : null}
+
+            <div className="rb-edge">
+              <label className="rb-switch">
+                <input type="checkbox" role="switch" checked=${guided} disabled=${busy} onChange=${toggleGuided} />
+                Sharpen edges along the photo (guided filter)
+              </label>
+              <p className="rb-expl">The model works at 1024 x 1024 pixels, so on a large photo its edge is a soft band a few pixels wide. This switch redraws that band from the photo's own colors. It is sharper where subject and background differ in color, it removes the faint dotted fringe, and it can leave a light haze where they look alike. Off by default. The setting is remembered.</p>
+            </div>
+
+            ${backend === 'wasm' ? html`<div className="rb-warn">This browser offers no WebGPU, so the model runs on the processor. That works, but takes a minute or more per photo. A current Chrome or Edge on a computer with a graphics card is much faster.</div>` : null}
+            ${error ? html`<div className="rb-warn">${error}</div>` : null}
+          </div>
+
+          <p className="rb-note"><strong>Built with DINOv3.</strong> The model is <a href="https://huggingface.co/PramaLLC/BEN3">BEN3</a> by Prama LLC (MIT License). Its image encoder is <a href="https://github.com/facebookresearch/dinov3">DINOv3</a> ViT-B/16, used under the <a href="LICENSE-DINOv3.txt">DINOv3 License</a>. For the web the weights are quantized to 4 bit (GPTQ), which changes the result only slightly. It runs on <a href="https://onnxruntime.ai/">ONNX Runtime Web</a> (MIT License). Not affiliated with Prama LLC or Meta. Private hobby project, non-commercial. Source: <a href="https://github.com/alexanderalber/rembg">github.com/alexanderalber/rembg</a>.</p>
+        </div>
+      `;
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(html`<${App} />`);
+  </script>
+
+  <footer class="container">
+    <small>© 2026 Franziska and Alexander Alber · feedback@alber.me · <a href="/datenschutz.html">Privacy</a> · <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a></small>
+  </footer>
+</body>
+</html>
